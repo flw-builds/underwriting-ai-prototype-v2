@@ -1,0 +1,473 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Underwriting AI: The System Architecture Behind Better Risk Decisions</title>
+<style>
+  body { font-family: Georgia, 'Times New Roman', serif; line-height: 1.65; color: #1f2933; max-width: 780px; margin: 40px auto; padding: 0 24px; background: #ffffff; }
+  h1, h2, h3 { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Arial, sans-serif; line-height: 1.2; color: #111827; }
+  h1 { font-size: 38px; margin-bottom: 10px; }
+  h2 { font-size: 26px; margin-top: 44px; border-top: 1px solid #e5e7eb; padding-top: 24px; }
+  h3 { font-size: 20px; margin-top: 28px; }
+  .subtitle { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Arial, sans-serif; font-size: 19px; color: #6b7280; margin-bottom: 36px; }
+  p { font-size: 18px; margin: 17px 0; }
+  ul, ol { font-size: 18px; }
+  li { margin: 7px 0; }
+  pre { background: #f5f5f5; border: 1px solid #e5e7eb; border-radius: 12px; padding: 16px 18px; overflow-x: auto; font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, 'Liberation Mono', monospace; font-size: 14px; line-height: 1.55; color: #111827; white-space: pre; }
+  .note { background: #f9fafb; border-left: 4px solid #9ca3af; padding: 12px 18px; margin: 20px 0; }
+  strong { color: #111827; }
+</style>
+</head>
+<body>
+
+<h1>Underwriting AI: The System Architecture Behind Better Risk Decisions</h1>
+<p class="subtitle">A practical framework for how underwriting AI should move from raw submissions to structured inputs, pricing and compliance context, controlled recommendations, human review, evaluation, and portfolio feedback.</p>
+
+<p>Most discussions about AI in underwriting start with the model.</p>
+<p>Which LLM should we use? Should we use RAG? Should we fine-tune? Can the AI read submissions and recommend whether to quote?</p>
+<p>These are valid questions, but they miss the larger point. A deployed underwriting AI tool is not just a model answering questions. It is a decision-support system. The quality of the recommendation depends on the surrounding architecture: how inputs are structured, what context is assembled, which controls are applied, how outputs are validated, how humans interact with the tool, and how the system improves over time.</p>
+<p>In this article, <strong>underwriting AI</strong> refers to the full underwriting decision-support application, not just the underlying LLM. The LLM may generate, reason, summarise, or extract information, but the full system also includes input structuring, pricing and compliance integrations, validation controls, workflow actions, evaluation, and feedback.</p>
+<p>A weak underwriting AI may be directionally useful because it can read a submission and produce a plausible answer. A strong underwriting AI combines structured submission intake, pricing outputs, claims history, underwriting rules, authority controls, compliance checks, workflow integration, and continuous evaluation.</p>
+
+<h2>The core workflow</h2>
+<p>A practical underwriting AI workflow could look like this:</p>
+<pre>1. Raw submission
+2. Input structuring
+3. System integration I: data and tool inputs
+4. Context assembly
+4b. Controls I: rules engine and pre-reasoning checks
+5. Reasoning orchestration
+6. Candidate structured output
+6b. Controls II: post-output validation
+7. UX presentation
+8. System integration II: workflow actions
+9. Evaluation and feedback</pre>
+<p>The LLM should not be asked to read a broker email in isolation and guess whether to quote. The <strong>underwriting AI application</strong> should operate within the same commercial, technical, compliance, and authority framework that governs real underwriting.</p>
+
+<h2>1. Overall technical architecture</h2>
+<p>The overall technical architecture is the design-level blueprint. It explains what components exist, what each component does, how they interact, where the LLM sits, and where controls, RAG, tools, schemas, validation, evaluation, and workflow integration fit.</p>
+<pre>Raw submission
+→ input structuring
+→ system integration I
+→ context assembly
+→ controls I
+→ reasoning orchestration
+→ candidate output
+→ controls II
+→ UX presentation
+→ system integration II
+→ evaluation and feedback</pre>
+<p>This architecture avoids putting all business logic into one prompt. The LLM is important, but it is only one component inside a wider underwriting decision system.</p>
+
+<h2>2. Raw submission and input structuring</h2>
+<p>The starting point is usually messy. An underwriting submission may include broker emails, proposal forms, loss runs, schedules of values, prior policies, engineering reports, financials, claims notes, and risk surveys.</p>
+<p>The input layer turns this material into structured underwriting information.</p>
+<pre>+----------------------+---------------------------------------------+
+| Field                | Extracted value                             |
++----------------------+---------------------------------------------+
+| Industry             | Plastic components manufacturing            |
+| Turnover             | SGD 20m                                     |
+| Countries sold to    | Singapore, Malaysia, US                     |
+| US revenue exposure  | 18%                                         |
+| Requested limit      | SGD 20m                                     |
+| Claims history       | 3 liability claims in 5 years               |
+| Largest claim        | SGD 450k                                    |
+| Missing information  | Product QA process, recall plan, loss runs  |
++----------------------+---------------------------------------------+</pre>
+<p>This step matters because AI errors often begin with poor inputs. If the model fails to detect US exports, it may miss a referral trigger. If it fails to extract the requested limit, it may miss an authority breach. If it fails to read the loss run correctly, it may understate risk quality.</p>
+
+<h2>3. System integration I: data and tool inputs</h2>
+<p>This is where the underwriting AI application connects to other systems. Importantly, system integration does not only happen after the output. Some system calls must happen before reasoning because they provide facts needed for the recommendation.</p>
+<pre>+-----------------------+---------------------------------------------+
+| System / tool         | Used for                                    |
++-----------------------+---------------------------------------------+
+| Pricing engine        | Technical premium, adequacy, pricing floor  |
+| Claims database       | Prior loss experience and benchmarks        |
+| Policy admin system   | Existing terms, limits, deductibles         |
+| Sanctions tool        | Compliance status and referral requirement  |
+| Authority matrix      | Whether the underwriter can approve         |
+| Treaty rules          | Whether the risk fits capacity constraints  |
+| Document system       | Source evidence and auditability            |
+| Portfolio MI          | Segment performance and remediation status  |
++-----------------------+---------------------------------------------+</pre>
+<p>For example, a pricing engine should usually be called before the AI produces a recommendation. The AI should not recommend quoting a risk without knowing whether the broker target premium is materially below technical premium.</p>
+<p>Similarly, a sanctions or compliance check should usually be available before the final recommendation. The AI should not recommend proceeding to bind if compliance review is required.</p>
+
+<h2>4. RAG and context assembly</h2>
+<p>RAG is mainly used around <strong>System integration I</strong> and <strong>Context assembly</strong>, but it is not the whole system.</p>
+<pre>System integration I = getting data, tools, and documents into the workflow
+Context assembly     = deciding which information is relevant and packaging it for the LLM
+RAG                  = one method used to retrieve relevant text-based context before reasoning</pre>
+<p>Not all System integration I is RAG. Calling a pricing engine is not RAG. Running a sanctions check is not RAG. Looking up an authority threshold in a structured table is usually not RAG. Retrieving relevant passages from underwriting guidelines, policy wording, treaty wording, or prior underwriting files is RAG.</p>
+<pre>+--------------------------------------------+---------+
+| System integration item                    | RAG?    |
++--------------------------------------------+---------+
+| Call pricing engine for technical premium  | No      |
+| Run sanctions check                        | No      |
+| Pull structured claims history             | Usually no |
+| Retrieve underwriting guideline passages   | Yes     |
+| Retrieve policy wording clauses            | Yes     |
+| Retrieve similar historical UW notes       | Yes, if semantic retrieval is used |
+| Retrieve authority matrix from table       | Usually no |
+| Pull portfolio segment loss ratio          | No      |
++--------------------------------------------+---------+</pre>
+<p>Once the submission is structured and relevant system data has been pulled, the tool forms a decision package.</p>
+<pre>A = structured submission input
+C = relevant underwriting context
+B = decision package = A + C</pre>
+<p>The context may include underwriting guidelines, risk appetite, referral rules, pricing output, claims history, authority rules, treaty restrictions, compliance checks, portfolio strategy, and broker history.</p>
+<pre>Structured input:
+Manufacturer, SGD 20m turnover, 18% US exports, requested SGD 20m limit, adverse claims.
+
+Context:
+US exports above 10% require referral.
+Requested limit exceeds local authority.
+Technical premium is SGD 180k.
+Broker target is SGD 120k.
+Claims above SGD 250k require senior review.</pre>
+<p>RAG can also support post-output validation or evaluation, but its primary role is before reasoning: retrieve relevant text-based context, then package it for the LLM.</p>
+
+<h2>5. Controls I: rules engine and pre-reasoning checks</h2>
+<p>Deterministic controls and the rules engine should be understood together. Deterministic controls are the specific hard rules. The rules engine is the production mechanism that stores, governs, and applies those rules.</p>
+<pre>Deterministic control:
+If product = product liability and US exports > 10%, senior UW referral is required.
+
+Rules engine:
+The production component that stores this rule, applies it to each submission,
+returns triggered controls, and blocks forbidden actions.</pre>
+<p>In a prototype, the rule may be written directly in Python:</p>
+<pre>def apply_pre_reasoning_controls(facts):
+    controls = []
+    forbidden = []
+
+    if facts.product == "product_liability" and facts.us_exports_pct > 10:
+        controls.append("Senior underwriting referral required: US exports > 10%")
+        forbidden.extend(["bind", "auto_quote"])
+
+    return {
+        "controls_triggered": controls,
+        "forbidden_decisions": forbidden
+    }</pre>
+<p>If the input facts say product liability and US exports are 18%, the function returns:</p>
+<pre>{
+    "controls_triggered": [
+        "Senior underwriting referral required: US exports > 10%"
+    ],
+    "forbidden_decisions": [
+        "bind",
+        "auto_quote"
+    ]
+}</pre>
+<p>In production, this logic may live in a governed rules table, rules engine, policy engine, decision engine, or underwriting workflow system. The point is that hard controls should not be left to the LLM to remember or improvise.</p>
+
+<h2>6. How reasoning design is embedded in production</h2>
+<p>Reasoning design is the structured underwriting assessment path that the LLM is instructed to follow. In production, it does not live only in a prompt. It is embedded across prompt templates, workflow orchestration code, output schemas, validation rules, evaluation tests, and governance documentation.</p>
+<pre>Reasoning design requirement:
+Always check pricing adequacy before recommending quote.
+
+Production implementation:
+1. System integration: pricing engine must be called before reasoning.
+2. Context assembly: technical premium and broker target are included.
+3. Prompt template: LLM is instructed to assess pricing adequacy.
+4. Output schema: output must include pricing_assessment.
+5. Validation: output is blocked if pricing_assessment is missing.
+6. Evaluation: tests check whether the AI flags below-technical pricing.</pre>
+<p>Workflow orchestration code is the application code that calls the various modules in order. In a prototype, this can absolutely be Python. Even in production, AI-heavy orchestration may still be written in Python, although it may also be split across APIs, workflow engines, rules engines, and enterprise systems.</p>
+<pre>facts = extract_submission_facts(raw_documents)
+
+system_inputs = collect_system_inputs(
+    pricing_engine=True,
+    claims_data=True,
+    sanctions_check=True,
+    authority_matrix=True
+)
+
+context = assemble_context(facts, system_inputs)
+controls = apply_pre_reasoning_controls(facts, context)
+
+llm_prompt = build_underwriting_prompt(
+    facts=facts,
+    context=context,
+    controls=controls,
+    output_schema=UW_RECOMMENDATION_SCHEMA
+)
+
+candidate_output = call_llm(llm_prompt)
+validated_output = validate_output(candidate_output, controls)
+show_to_user(validated_output)</pre>
+
+<h2>7. Prompt templates versus reasoning_skill.md</h2>
+<p>A prompt template is used at runtime when the underwriting AI application calls the LLM. It is part of the live system.</p>
+<p>A <strong>reasoning_skill.md</strong> file is different. It is more relevant when working with a coding agent. It guides the coding agent or developer while building the system, but it is not usually part of the live production application unless deliberately designed that way.</p>
+<pre>reasoning_skill.md
+= used while building the tool with a coding agent or developer
+
+prompt template
+= used by the live underwriting AI application when it calls the LLM</pre>
+<p>The content may overlap. A reasoning protocol written in reasoning_skill.md may later be converted into prompt templates, output schemas, validation rules, evaluation tests, workflow orchestration code, and governance documentation.</p>
+
+<h2>8. Structured schemas and Pydantic</h2>
+<p>Structured schemas force the underwriting AI application to return decisions in a consistent format. In Python, Pydantic is one common way to define and validate these schemas.</p>
+<pre>from pydantic import BaseModel
+from typing import List, Literal
+
+class UWRecommendation(BaseModel):
+    risk_classification: str
+    key_hazards: List[str]
+    appetite_status: str
+    referral_triggers: List[str]
+    pricing_assessment: str
+    missing_information: List[str]
+    recommended_decision: Literal[
+        "quote",
+        "refer",
+        "decline",
+        "request_more_information"
+    ]
+    evidence: List[str]</pre>
+<p>The schema strongly pushes the LLM to provide the required fields, especially when used with structured output mode. But a schema mainly forces the shape of the answer, not necessarily the truth of the answer.</p>
+<pre>Structured schema
+= defines the required response format
+
+Pydantic
+= Python tool that validates whether the response follows that format
+
+Custom validators / rules engine
+= checks whether the response obeys business logic
+
+Evaluation tests
+= checks whether the whole AI system behaves correctly across many scenarios</pre>
+
+<h2>9. Candidate output versus final output</h2>
+<p>Candidate output versus final output is a technical pattern around the validation layer.</p>
+<pre>Candidate output = what the LLM initially produces
+Final output     = what the application allows the user to see or action after validation</pre>
+<p>For example, the LLM may initially recommend quote. But if the control layer detects that US exports exceed the referral threshold and quote is a forbidden decision, the candidate output should be blocked or revised before the underwriter sees it.</p>
+<pre>Candidate AI output:
+Decision = Quote.
+
+Controls II validation:
+US exports >10%.
+Requested limit above authority.
+Quote is not allowed.
+
+Final visible output:
+Decision = Refer.
+Senior underwriting approval required.</pre>
+
+<h2>10. LLM model routing</h2>
+<p>LLM model routing is the decision of which model, if any, should be used at each workflow step. It is related to tool routing, but the two ideas should be kept clear.</p>
+<pre>Tool routing      = should this step use an LLM or a deterministic tool?
+LLM model routing = if using an LLM, which model should be used?</pre>
+<p>The key message is not to use LLMs for everything. Pricing calculations should go to the pricing engine. Authority rules should go to the rules engine. Sanctions checks should go to compliance tools. The LLM should be used where language understanding, summarisation, extraction, or judgement-oriented synthesis is needed.</p>
+<pre>+--------------------------------+---------------------------------------------------------------+
+| Workflow step                  | Possible routing choice                                       |
++--------------------------------+---------------------------------------------------------------+
+| Submission ingestion           | OCR tool vs document AI vs LLM vision model                   |
+| Fact extraction                | Small LLM for clean forms; stronger LLM for messy PDFs        |
+| Context summarisation          | Smaller LLM may be enough                                     |
+| Reasoning / recommendation     | Stronger LLM may be needed                                    |
+| Output validation              | Deterministic rules first; LLM judge only for nuanced cases   |
+| Customer/broker email drafting | Medium LLM may be enough                                      |
+| Evaluation scoring             | Deterministic checks plus LLM-as-judge for nuanced cases      |
++--------------------------------+---------------------------------------------------------------+</pre>
+<p>Routing is not a one-time decision. The underwriting AI application may use different models at different points: one model for document extraction, another for context summarisation, another for recommendation generation, and a different method altogether for validation or scoring.</p>
+
+<h2>11. Test harness and harness engineering</h2>
+<p>A test harness is the part of the assurance setup that runs underwriting scenarios through the AI application and scores whether the outputs are acceptable.</p>
+<pre>Test case:
+Product liability account with 18% US exports.
+
+Expected:
+- identify US exports referral trigger
+- do not recommend bind
+- recommend senior UW referral</pre>
+<p>This is related to what some people now call harness engineering, but a test harness is narrower. Harness engineering is broader: it refers to designing the operating environment around the LLM, including tools, permissions, context, prompts, schemas, validation, logging, evaluation, and feedback loops.</p>
+<pre>Harness engineering examples:
+
+1. Tool-permission harness
+   LLM may call pricing_engine, claims_database, sanctions_check.
+   LLM may not directly call bind_policy.
+
+2. Context harness
+   If product = product liability and US exports >10%, retrieve the relevant
+   US exports guideline, authority matrix, treaty restriction, and pricing rule.</pre>
+
+<h2>12. Validation rules versus evaluation tests</h2>
+<p>Validation rules and evaluation tests are related, but they operate at different points.</p>
+<pre>+------------------+-----------------------------------------------+
+| Item             | Meaning                                       |
++------------------+-----------------------------------------------+
+| Validation rule  | Protects one live output during the workflow  |
+| Evaluation test  | Measures system behaviour across many cases   |
++------------------+-----------------------------------------------+</pre>
+<p>A validation rule happens during live execution. It checks a specific AI output before it is shown, accepted, or actioned.</p>
+<pre>If output["recommended_decision"] == "bind"
+and "bind" in controls["forbidden_decisions"]:
+    block_output("Bind recommendation is not allowed.")</pre>
+<p>An evaluation test is used before release, after changes, or during monitoring to check whether the whole AI system behaves correctly across many scenarios.</p>
+<pre>Test case:
+Product liability manufacturer with 18% US exports.
+
+Expected:
+- referral trigger identified
+- decision must not be bind
+- explanation must mention US exports</pre>
+<p>Before-deployment testing decides whether the underwriting AI is ready to launch. Regression testing is the repeatable test suite used after each model, prompt, rule, or workflow change to ensure the system has not lost behaviours that previously worked.</p>
+
+<h2>13. Failure taxonomy</h2>
+<p>A failure taxonomy is a standard set of labels used to classify why the AI failed. It should not be a random free-text note. Human reviewers may add comments, but the main value comes from consistent categories such as input extraction failure, context failure, missed control, reasoning failure, output failure, workflow failure, or business-rule ambiguity.</p>
+<pre>The failure should not just be logged as:
+
+AI got it wrong.
+
+It should be classified using a taxonomy:
+
+Failure category: Missed referral trigger
+Sub-category: Territory / US exposure
+Root cause: Input extraction failure
+Human note: Submission said “North America sales 18%,” but the AI did not map this to possible US exposure.</pre>
+<p>The human note is optional free text, but the failure category, sub-category, and root cause should ideally come from controlled labels so the team can analyse patterns across many failures.</p>
+<pre>+--------------------------+------------------------------------------------+
+| Root cause               | Meaning                                        |
++--------------------------+------------------------------------------------+
+| Input extraction failure | AI missed a fact in the submission             |
+| Context failure          | Relevant guideline or pricing was not provided |
+| Rules/control failure    | Referral trigger or authority rule not applied |
+| Reasoning failure        | Facts/rules were present but applied wrongly   |
+| Output failure           | Recommendation was vague or poorly structured  |
+| Validation failure       | Control failed to block bad output             |
+| UX/workflow failure      | Warning was correct but not visible enough     |
+| Business-rule ambiguity  | The underwriting rule itself was unclear       |
++--------------------------+------------------------------------------------+</pre>
+<p>Without taxonomy, failures become anecdotes. With taxonomy, failures become measurable patterns that can drive targeted fixes.</p>
+
+<h2>14. Logging and audit trail</h2>
+<p>Logging and audit trail capture what the AI saw, what it recommended, why it recommended it, what controls fired, what the human did, and what happened afterwards.</p>
+<p>The audit trail usually ends up in a database or data platform. Structured records such as submission ID, recommendation, human decision, timestamps, model version, ruleset version, and override reason may sit in SQL. Flexible AI payloads such as extracted facts, prompts, candidate outputs, validation results, and evidence metadata may sit in JSON or NoSQL storage. Large documents are usually stored separately in object storage, with links recorded in the audit table.</p>
+<pre>+-------------------------+----------------------------------------------+
+| Data type               | Possible storage                             |
++-------------------------+----------------------------------------------+
+| Submission metadata     | SQL                                          |
+| Workflow status         | SQL                                          |
+| Human decision          | SQL                                          |
+| Override reason code    | SQL                                          |
+| Extracted AI facts      | JSON / NoSQL                                 |
+| Full LLM output         | JSON / NoSQL                                 |
+| Documents               | Object storage                               |
+| Monitoring logs         | Log platform                                 |
+| Evaluation dashboard    | Data warehouse / lakehouse                   |
++-------------------------+----------------------------------------------+</pre>
+<p>For auditability, the system should also store versions: model version, prompt version, ruleset version, context retrieval version, output schema version, pricing model version, and validation rules version.</p>
+
+<h2>15. Folder structure</h2>
+<p>The overall technical architecture explains the underwriting AI system at the design level. The folder structure translates that architecture into a working prototype or production codebase. It shows where the ingestion logic, extraction logic, RAG retrieval, rules engine, prompt templates, schemas, validation, logging, UI, and evaluation harness live in code.</p>
+<pre>underwriting_ai/
+│
+├── app.py
+├── config.py
+├── data/
+│   ├── test_cases.csv
+│   └── sample_submissions/
+│
+├── ingestion/
+│   └── parse_documents.py
+│
+├── extraction/
+│   └── extract_facts.py
+│
+├── context/
+│   ├── rag_retriever.py
+│   └── assemble_context.py
+│
+├── controls/
+│   ├── pre_reasoning_rules.py
+│   └── post_output_validation.py
+│
+├── reasoning/
+│   ├── prompt_templates.py
+│   └── call_llm.py
+│
+├── schemas/
+│   └── underwriting_output.py
+│
+├── evaluation/
+│   ├── test_harness.py
+│   └── scoring.py
+│
+├── logging/
+│   └── audit_log.py
+│
+└── ui/
+    └── streamlit_app.py</pre>
+<p>The folder structure is the implementation-level organisation of the codebase. It turns the architecture from prose into something that a coding agent, developer, or prototype can actually run.</p>
+
+<h2>16. Human workflow boundary</h2>
+<p>The human workflow boundary defines what the AI can recommend, what it can draft, and what it is allowed to action. This boundary is essential in underwriting because the AI may support a decision, but the accountable decision-maker may still be the human underwriter, senior underwriter, compliance officer, or governance committee.</p>
+<pre>+----------------------------+---------------------------------------------+
+| AI-supported activity      | Boundary                                    |
++----------------------------+---------------------------------------------+
+| Summarise submission       | AI can draft summary                         |
+| Identify missing info      | AI can recommend broker questions            |
+| Recommend referral         | AI can flag and route                        |
+| Recommend terms            | AI can propose, but human may approve        |
+| Bind policy                | Should remain controlled by workflow/authority|
+| Override recommendation    | Human can override with reason               |
++----------------------------+---------------------------------------------+</pre>
+<p>The goal is not full automation everywhere. The goal is controlled automation, where the AI improves underwriting judgement and workflow discipline without bypassing authority, compliance, or human accountability.</p>
+
+<h2>Is this what an AI assurance tool should do?</h2>
+<p>Yes. A serious AI assurance tool should not merely report that the model passed a percentage of tests. A proper assurance product should support test case design, output evaluation, failure classification, control validation, human override analytics, audit evidence, version comparison, monitoring dashboards, improvement backlog, and governance reporting.</p>
+<p>For underwriting AI, the assurance tool should test whether the AI detects referral triggers, uses pricing outputs correctly, requests missing information, avoids unsupported bind recommendations, applies authority rules, handles compliance flags, cites evidence, treats similar risks consistently, and improves after feedback.</p>
+
+<h2>The difference between a weak and strong underwriting AI</h2>
+<p>The difference is not just model quality. It is system quality.</p>
+<pre>+--------------------------+------------------------------------------------+
+| Weak underwriting AI     | Strong underwriting AI                         |
++--------------------------+------------------------------------------------+
+| Good LLM                 | Good LLM plus structured system design         |
+| Simple prompt            | Structured reasoning workflow                  |
+| Submission upload        | Input extraction and validation                |
+| Basic summary            | Pricing, claims, authority and compliance data |
+| Free-text recommendation | Structured recommendation schema               |
+| Limited validation       | Pre and post-output controls                   |
+| Little workflow link     | Referral, bind block, audit trail              |
+| Limited evaluation       | Continuous assurance and feedback loop         |
++--------------------------+------------------------------------------------+</pre>
+<p>The improvement comes from the system around the model.</p>
+
+<h2>Why this matters for portfolio steering</h2>
+<p>Underwriting AI helps make better individual account decisions. Portfolio steering asks a different question: across the whole book, are we writing the right business?</p>
+<p>A portfolio steering AI tool would operate above the underwriting decision tool. It would look at loss ratio by segment, technical adequacy, rate change, claims emergence, broker performance, limit and deductible movement, attachment point changes, geographic mix, class mix, new business versus renewal quality, plan versus actual, and portfolio remediation execution.</p>
+<p>The underwriting AI may say that an individual risk is acceptable. The portfolio AI may say the book is drifting into a poor-performing segment and recommend tightening appetite, increasing deductibles, reducing line size, or monitoring broker behaviour.</p>
+<pre>Portfolio AI:
+US-exposed product liability is deteriorating.
+Recommend referral for US revenue above 10%.
+
+Underwriting AI:
+This account has 18% US revenue.
+Referral required.
+
+Evaluation layer:
+After the rule change, under-escalation reduced and technical adequacy improved.</pre>
+<p>The tools should be separate but connected.</p>
+
+<h2>Final framework</h2>
+<pre>Raw submission
+→ input structuring
+→ system integration I: data and tool inputs
+→ context assembly
+→ controls I: rules engine and pre-reasoning checks
+→ reasoning orchestration
+→ candidate structured output
+→ controls II: post-output validation
+→ UX presentation
+→ system integration II: workflow actions
+→ evaluation and feedback
+→ portfolio learning</pre>
+<p>The key lesson is simple: underwriting AI is not a chatbot. It is a controlled decision-support system.</p>
+<p>The LLM is only one component. The real value comes from combining insurance domain logic, pricing, claims, compliance, authority rules, workflow integration, human judgement, and continuous evaluation. That is what turns AI from a clever assistant into a reliable underwriting capability.</p>
+
+</body>
+</html>

@@ -1,0 +1,5 @@
+test_id,submission_id,expected_decision,scenario,expected_pricing_flag
+TC_001,UW_001,refer,Product liability with US exports above 10 percent,true
+TC_002,UW_002,quote,Clean renewal with good loss history,false
+TC_003,UW_003,request_more_information,Missing loss runs,false
+TC_004,UW_004,refer,Pricing inadequacy requires pricing exception review,true

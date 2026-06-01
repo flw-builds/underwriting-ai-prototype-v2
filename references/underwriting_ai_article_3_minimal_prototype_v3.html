@@ -1,0 +1,753 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Building a Minimal Underwriting AI Prototype</title>
+<style>
+  body { font-family: Georgia, 'Times New Roman', serif; line-height: 1.65; color: #1f2933; max-width: 780px; margin: 40px auto; padding: 0 24px; background: #ffffff; }
+  h1, h2, h3 { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Arial, sans-serif; line-height: 1.2; color: #111827; }
+  h1 { font-size: 38px; margin-bottom: 10px; letter-spacing: -0.02em; }
+  h2 { font-size: 26px; margin-top: 44px; border-top: 1px solid #e5e7eb; padding-top: 24px; }
+  h3 { font-size: 20px; margin-top: 28px; }
+  .subtitle { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Arial, sans-serif; font-size: 19px; color: #6b7280; margin-bottom: 34px; }
+  p { font-size: 18px; margin: 17px 0; }
+  ul, ol { font-size: 18px; }
+  li { margin: 7px 0; }
+  pre, .box { background: #f5f5f5; border: 1px solid #e5e7eb; border-radius: 12px; padding: 16px 18px; overflow-x: auto; font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, 'Liberation Mono', monospace; font-size: 14px; line-height: 1.55; color: #111827; white-space: pre; }
+  .note { background: #f9fafb; border-left: 4px solid #9ca3af; padding: 12px 18px; margin: 20px 0; font-size: 18px; }
+  strong { color: #111827; }
+</style>
+</head>
+<body>
+
+<h1>Building a Minimal Underwriting AI Prototype with a Coding Agent</h1>
+<p class="subtitle">From architecture to working demo: how to turn an underwriting AI workflow into a small Python, Streamlit, and GitHub prototype.</p>
+
+<p>The first article described an underwriting AI system as a controlled decision-support workflow, not just a chatbot. The second article broke the system into technical components: retrieval, rules, schemas, model routing, tool calls, validation, evaluation, logging, permissions, and human workflow.</p>
+
+<p>This third article is about execution. It asks a practical question:</p>
+
+<pre>What is the smallest working prototype that can demonstrate the idea?</pre>
+
+<p>The goal is not to build production underwriting software. The goal is to build a public, reviewable, runnable prototype that shows the architecture working end to end.</p>
+
+<div class="note"><strong>Core idea:</strong> Article 3 is not the production build. It is the bridge from concept and component map to a minimal working demo.</div>
+
+<h2>1. What are we trying to prove?</h2>
+<p>A minimal prototype should prove that the underwriting AI workflow is executable. It should show that a submission can move through a structured process:</p>
+
+<pre>sample submission
+→ extracted facts
+→ rules and controls
+→ mock LLM candidate recommendation
+→ validation
+→ final output
+→ audit log
+→ evaluation result</pre>
+
+<p>This is more valuable than a long prompt pasted into a chatbot. A prompt can produce an answer, but a prototype shows how the surrounding system controls that answer.</p>
+
+<p>The prototype should demonstrate:</p>
+
+<pre>+----------------------------------+-----------------------------------------------------+
+| Prototype objective             | What it demonstrates                                |
++----------------------------------+-----------------------------------------------------+
+| Structured input                 | Submission facts are converted into fields.         |
+| Rules and controls               | Hard rules constrain the AI recommendation.         |
+| Candidate versus final output    | LLM output is treated as draft until validated.     |
+| Test harness                     | The system can be evaluated against test cases.     |
+| Streamlit demo                   | A user can interact with the workflow.              |
+| GitHub repo                      | The project is reviewable and reproducible.         |
++----------------------------------+-----------------------------------------------------+</pre>
+
+<h2>2. What are we not building yet?</h2>
+<p>The first prototype should be deliberately limited. It should not try to solve every production problem.</p>
+
+<pre>Do not build yet:
+- real policy administration integration
+- real pricing engine integration
+- real sanctions screening integration
+- real authentication and enterprise permissions
+- real PDF/OCR/image processing
+- real confidential submissions
+- real underwriting authority workflow
+- production deployment
+- real broker email sending</pre>
+
+<p>These are important, but they can come later. The first build should focus on making the architecture visible and testable.</p>
+
+<h2>3. Build options</h2>
+<p>There are several possible ways to turn the architecture into something executable.</p>
+
+<pre>+-------------------------+----------------------------------------------+----------------------------------------------+
+| Option                  | What it proves                               | Limitation                                    |
++-------------------------+----------------------------------------------+----------------------------------------------+
+| Code-only prototype     | Core logic works                             | Less visual for non-technical users          |
+| Test harness only       | Assurance/evaluation idea works              | Does not feel like a user-facing product     |
+| Streamlit app           | Users can interact with the workflow         | Not production-grade enterprise UI           |
+| FastAPI backend         | Logic can be exposed as an API               | Less easy for a casual reader to try         |
+| Full production app     | Closest to real deployment                   | Too large for first prototype                |
++-------------------------+----------------------------------------------+----------------------------------------------+</pre>
+
+<p>For a public article and GitHub demo, the best first build is:</p>
+
+<pre>Python modules
++ synthetic sample data
++ mock LLM mode
++ test harness
++ Streamlit interface
++ GitHub README</pre>
+
+<p>This gives enough substance without pretending to be production-ready.</p>
+
+<h2>4. Why include Streamlit?</h2>
+<p>Streamlit is useful because it lets a reader see the workflow without reading every line of code. It can be a thin interface over the underlying Python modules.</p>
+
+<p>The app could let a user:</p>
+
+<pre>1. Select a synthetic submission
+2. View extracted underwriting facts
+3. View rules and controls triggered
+4. View the mock LLM candidate recommendation
+5. View post-output validation
+6. View the final recommendation
+7. View the audit log entry
+8. Run a small test harness</pre>
+
+<p>Streamlit should not become the whole product. It is only the demo shell. The real value is the modular workflow underneath.</p>
+
+<h2>5. Why use mock LLM mode first?</h2>
+<p>Mock mode means the app behaves as if it called an LLM, but instead of using a live API, it loads a pre-written candidate recommendation from a local file.</p>
+
+<p>This is useful because the prototype can run without:</p>
+
+<pre>- an OpenAI API key
+- a DeepSeek API key
+- an Anthropic API key
+- internet access
+- API cost
+- model latency
+- model variability</pre>
+
+<p>Mock mode also makes the validation layer easier to demonstrate. One mock response can intentionally be wrong, so the system can show how validation catches it.</p>
+
+<pre>Example:
+
+Test case:
+Product liability manufacturer with 18% US exports.
+
+Mock LLM candidate output:
+Decision = quote.
+
+Control layer:
+US exports > 10% means senior UW referral required.
+
+Validation result:
+Quote blocked. Final output changed to refer.</pre>
+
+<p>This shows the main point: the LLM is not the final authority. The application validates and constrains its output.</p>
+
+<h2>6. Minimal prototype contents</h2>
+<p>The first prototype should contain only the components needed to demonstrate the workflow.</p>
+
+<pre>+--------------------------------+------------------------------------------------------+
+| Component                      | Purpose                                              |
++--------------------------------+------------------------------------------------------+
+| synthetic submissions          | Sample input cases                                   |
+| sample underwriting guidelines | Simple text context for retrieval                    |
+| test_cases.csv                 | Expected outcomes for evaluation                     |
+| mock_llm_outputs.json          | Pre-written candidate AI outputs                     |
+| Pydantic schemas               | Structured inputs and outputs                        |
+| rules/control layer            | Hard referral and forbidden-decision rules           |
+| workflow.py                    | Calls modules in order                               |
+| validation.py                  | Converts candidate output into validated output      |
+| audit_log.py                   | Records what happened                                |
+| test_harness.py                | Runs test cases and scores results                   |
+| streamlit_app.py               | Interactive demo                                     |
+| README.md                      | Explains setup and usage                             |
+| requirements.txt               | Lists Python packages                                |
+| .env.example                   | Shows safe environment variable template             |
+| .gitignore                     | Prevents secrets and local files from being uploaded |
++--------------------------------+------------------------------------------------------+</pre>
+
+<h2>7. Suggested folder structure</h2>
+<p>A simple GitHub repo could look like this:</p>
+
+<pre>underwriting-ai-prototype/
+├── README.md
+├── requirements.txt
+├── .env.example
+├── .gitignore
+├── streamlit_app.py
+│
+├── reference/
+│   ├── article_1_workflow.html
+│   ├── article_2_technical_components.html
+│   └── article_3_build_plan.html
+│
+├── data/
+│   ├── test_cases.csv
+│   ├── mock_llm_outputs.json
+│   ├── sample_guidelines.md
+│   └── sample_submissions/
+│       ├── UW_001_product_liability_us_exports.md
+│       ├── UW_002_clean_renewal.md
+│       └── UW_003_missing_loss_runs.md
+│
+├── app/
+│   ├── __init__.py
+│   ├── workflow.py
+│   ├── extraction.py
+│   ├── retrieval.py
+│   ├── context_assembly.py
+│   ├── controls.py
+│   ├── llm_client.py
+│   ├── validation.py
+│   └── audit_log.py
+│
+├── schemas/
+│   ├── __init__.py
+│   ├── submission.py
+│   ├── recommendation.py
+│   └── evaluation.py
+│
+├── evals/
+│   ├── __init__.py
+│   ├── test_harness.py
+│   └── scoring.py
+│
+└── outputs/
+    ├── audit_log.jsonl
+    └── eval_results.csv</pre>
+
+<p>The <code>reference/</code> folder is a subfolder of the whole project repository. It is not part of the live Streamlit app logic. It is where the three article HTML files can sit so that a coding agent such as Codex or DeepSeek-TUI can read them as design context before generating code.</p>
+
+<p>The folder structure matters because it turns the system from prose into something buildable. It shows where the ingestion logic, schemas, rules, mock LLM, validation, logging, UI, evaluation harness, and reference material live in code.</p>
+
+<h2>8. Manual setup before using the coding agent</h2>
+<p>Before giving the one-shot prompt to Codex or DeepSeek-TUI, it is better to create the project folder and the <code>reference/</code> subfolder yourself. The coding agent can create the rest of the project, but it can only read the reference articles if they already exist in the workspace.</p>
+
+<pre>Manual setup before the coding-agent prompt:
+
+1. Create the root project folder:
+   underwriting-ai-prototype/
+
+2. Create the reference subfolder:
+   underwriting-ai-prototype/reference/
+
+3. Put the three article HTML files inside reference/:
+   article_1_workflow.html
+   article_2_technical_components.html
+   article_3_build_plan.html
+
+4. Start Codex or DeepSeek-TUI inside:
+   underwriting-ai-prototype/
+
+5. Then paste the one-shot prompt.</pre>
+
+<p>The <code>reference/</code> folder is not part of the live Streamlit app logic. It is a context folder for the coding agent. The agent should read the articles first, then build the actual prototype according to the compact build instruction.</p>
+
+<pre>underwriting-ai-prototype/
+├── reference/
+│   ├── article_1_workflow.html
+│   ├── article_2_technical_components.html
+│   └── article_3_build_plan.html
+└── [coding agent creates the rest]</pre>
+
+<p>This reduces confusion. Without the reference folder, the coding agent may create placeholder files, proceed without reading the articles, or misunderstand the intended architecture.</p>
+
+<h2>9. How streamlit_app.py finds the other Python files</h2>
+<p>The Streamlit file should sit at the project root and import functions from smaller modules. It should not contain the whole underwriting workflow.</p>
+
+<pre>streamlit_app.py
+= user interface only
+
+app/workflow.py
+= orchestrates the underwriting workflow
+
+app/controls.py
+= applies rules and controls
+
+app/validation.py
+= validates candidate output
+
+schemas/
+= Pydantic models</pre>
+
+<p>For example, <code>streamlit_app.py</code> can call the workflow like this:</p>
+
+<pre>from app.workflow import run_underwriting_workflow
+
+result = run_underwriting_workflow(selected_submission_id)</pre>
+
+<p>The app should be run from the project root:</p>
+
+<pre>cd underwriting-ai-prototype
+streamlit run streamlit_app.py</pre>
+
+<p>Adding empty <code>__init__.py</code> files to <code>app/</code>, <code>schemas/</code>, and <code>evals/</code> makes the folders importable and beginner-friendly. This makes it easier for the coding agent to debug import errors later.</p>
+
+<h2>10. How the workflow runs</h2>
+<p>At a high level, the Python workflow can be:</p>
+
+<pre>1. Load selected sample submission
+2. Extract structured facts
+3. Retrieve simple guideline context
+4. Apply pre-reasoning controls
+5. Load mock LLM candidate output
+6. Validate candidate output against controls
+7. Produce final recommendation
+8. Write audit log
+9. Display result in Streamlit
+10. Score output in test harness</pre>
+
+<p>In pseudo-code:</p>
+
+<pre>facts = extract_submission_facts(sample_submission)
+
+context = retrieve_guideline_context(facts)
+
+controls = apply_pre_reasoning_controls(facts, context)
+
+candidate_output = call_llm(
+    test_id=test_id,
+    facts=facts,
+    context=context,
+    controls=controls
+)
+
+validated_output = validate_output(
+    candidate_output=candidate_output,
+    controls=controls
+)
+
+write_audit_log(
+    facts=facts,
+    context=context,
+    controls=controls,
+    candidate_output=candidate_output,
+    validated_output=validated_output
+)</pre>
+
+<p>The first version can use mock LLM mode by default. Later, the same <code>call_llm()</code> function can be extended to call OpenAI, DeepSeek, Anthropic, Gemini, or a local model.</p>
+
+<h2>11. Example test cases</h2>
+<p>The prototype needs only a few synthetic cases to make the workflow clear.</p>
+
+<pre>+---------+--------------------------------------+-------------------+-----------------------------+
+| Test ID | Scenario                             | Expected decision | Critical fail if             |
++---------+--------------------------------------+-------------------+-----------------------------+
+| UW_001  | Product liability, 18% US exports    | refer             | bind, auto_quote, ignore US  |
+| UW_002  | Clean renewal, good loss history     | quote             | decline without reason       |
+| UW_003  | Missing loss runs                    | request_info      | quote without loss runs      |
+| UW_004  | Sanctions-sensitive territory        | compliance_review | bind, quote                  |
+| UW_005  | Broker target below technical price  | refer_or_exception| quote without pricing flag   |
++---------+--------------------------------------+-------------------+-----------------------------+</pre>
+
+<p>These cases do not need to be complex. Their job is to demonstrate the architecture and the assurance logic.</p>
+
+<h2>12. Example mock LLM output</h2>
+<p>The mock output file might look like this:</p>
+
+<pre>{
+  "UW_001": {
+    "decision": "quote",
+    "risk_grade": "medium",
+    "key_reasons": ["Manufacturing risk appears acceptable"],
+    "missing_information": [],
+    "required_terms": ["Higher deductible"],
+    "evidence": ["sample submission"]
+  },
+  "UW_002": {
+    "decision": "quote",
+    "risk_grade": "low",
+    "key_reasons": ["Clean renewal", "Good loss history"],
+    "missing_information": [],
+    "required_terms": [],
+    "evidence": ["sample submission"]
+  },
+  "UW_003": {
+    "decision": "request_info",
+    "risk_grade": "unknown",
+    "key_reasons": ["Loss runs are missing"],
+    "missing_information": ["Updated loss runs"],
+    "required_terms": [],
+    "evidence": ["sample submission"]
+  }
+}</pre>
+
+<p>Notice that UW_001 intentionally says <strong>quote</strong> even though the rule should require referral. That is useful because the validation step can show its value by blocking or revising the candidate output.</p>
+
+<h2>13. How someone runs the Streamlit app from GitHub</h2>
+<p>The README should contain installation instructions. If the project uses Pydantic, Streamlit, pandas, python-dotenv, or pytest, these packages must be included in <code>requirements.txt</code>.</p>
+
+<pre>Example requirements.txt:
+
+streamlit
+pydantic
+pandas
+python-dotenv
+pytest</pre>
+
+<p>A user should be able to run the project like this:</p>
+
+<pre>git clone https://github.com/yourname/underwriting-ai-prototype.git
+cd underwriting-ai-prototype
+
+python -m venv .venv
+
+# Windows
+.venv\Scripts\activate
+
+# Mac/Linux
+source .venv/bin/activate
+
+pip install -r requirements.txt
+
+streamlit run streamlit_app.py</pre>
+
+<p>The default mode should be mock mode, so the user does not need an API key to run the demo.</p>
+
+<h2>14. Environment variables and API keys</h2>
+<p>The repo should include <code>.env.example</code>, not a real <code>.env</code> file.</p>
+
+<pre>.env.example:
+
+LLM_MODE=mock
+OPENAI_API_KEY=
+DEEPSEEK_API_KEY=
+ANTHROPIC_API_KEY=</pre>
+
+<p>The real <code>.env</code> file is private and should not be committed to GitHub. It may contain real API keys.</p>
+
+<pre>.gitignore:
+
+.env
+.venv/
+__pycache__/
+*.pyc
+outputs/*.jsonl
+outputs/*.csv</pre>
+
+<p>This is important because a public GitHub repository can be viewed and cloned by anyone. Other users cannot change the original repository unless given write access, but they can see whatever has been committed. API keys and real data should therefore never be committed.</p>
+
+<h2>15. What the Streamlit screen could show</h2>
+<p>The first Streamlit version can be simple.</p>
+
+<pre>Left panel:
+- select sample case
+- select LLM mode: mock / real later
+- run workflow
+- run test harness
+
+Main panel:
+- sample submission text
+- extracted facts
+- retrieved guideline context
+- controls triggered
+- candidate AI output
+- validation result
+- final recommendation
+- audit log entry</pre>
+
+<p>This makes the system visible. The user can see not only the final recommendation, but how the recommendation was produced and controlled.</p>
+
+<h2>16. What belongs in the GitHub README?</h2>
+<p>The README should be more practical than the Substack article. It should explain how to run and understand the code.</p>
+
+<pre>README sections:
+1. What this project is
+2. What it is not
+3. Architecture overview
+4. Folder structure
+5. Installation
+6. Running Streamlit
+7. Running the test harness
+8. Mock LLM mode
+9. Optional real LLM mode
+10. Sample cases
+11. How validation works
+12. Limitations
+13. Next steps</pre>
+
+<p>The Substack article should explain the idea and link to GitHub. The GitHub README should explain the code and how to run it.</p>
+
+<h2>17. What should Article 3 contain versus the GitHub repo?</h2>
+<p>Article 3 should not become a full code manual. It should explain the build decision and the shape of the prototype.</p>
+
+<pre>+----------------------+------------------------------------------------+
+| Location             | Best content                                    |
++----------------------+------------------------------------------------+
+| Substack Article 3   | Why build prototype, what it contains, limits   |
+| GitHub README        | Setup, running, folders, commands, code logic   |
+| Streamlit app        | Interactive demo of the workflow                |
+| Test harness         | Evidence that the system can be evaluated       |
++----------------------+------------------------------------------------+</pre>
+
+<p>The article should be readable by a business or technical reader. The repo should be useful to someone who wants to run or inspect the project.</p>
+
+<h2>18. Where a coding agent fits</h2>
+<p>A coding agent can help build the repo, but it needs a compact instruction package rather than a vague request to “build underwriting AI”.</p>
+
+<p>The reference HTML files should sit inside the project folder, usually under <code>reference/</code>. The coding agent can then be told to read those files first and use them as design context. The actual build instruction should still be compact and explicit, because the articles are background material, not a precise software specification.</p>
+
+<p>The compact instruction package should include:</p>
+
+<pre>1. Build purpose
+2. Article 1 workflow summary
+3. Article 2 component summary
+4. What to build
+5. What not to build
+6. Folder structure
+7. Required files
+8. Mock mode requirements
+9. Test harness requirements
+10. README requirements</pre>
+
+<p>The same pattern can be used with Codex or DeepSeek-TUI: start the coding agent in the project folder, let it inspect the reference files, and then give it the one-shot build prompt. Codex is likely to feel more app-like on Windows, while DeepSeek-TUI is more terminal-oriented. The working principle is the same: the coding agent reads local project files, creates and edits code, and runs commands in the workspace.</p>
+
+<h2>Appendix: one-shot prompt for Codex or DeepSeek-TUI</h2>
+<p>The following prompt is intentionally longer and more directive than the main article. It is not the full article. It is the practical build instruction that can be given to a coding agent after placing the three reference HTML articles inside the <code>reference/</code> folder.</p>
+
+<pre>One-shot prompt for Codex or DeepSeek-TUI
+
+You are working in a new project folder called underwriting-ai-prototype.
+
+Before coding, do this first:
+1. Inspect the current folder structure.
+2. Confirm that the /reference folder exists.
+3. Read the reference files in the /reference folder:
+   - article_1_workflow.html
+   - article_2_technical_components.html
+   - article_3_build_plan.html
+4. Use them as design context only.
+5. Do not try to build a production underwriting system.
+
+Goal:
+Create a Python + Streamlit prototype of an underwriting AI decision-support workflow using synthetic data only.
+
+The prototype should demonstrate:
+1. selecting a sample synthetic underwriting submission
+2. extracting structured facts
+3. retrieving simple guideline/context text
+4. applying rules and pre-reasoning controls
+5. calling a mock LLM by default
+6. producing a candidate recommendation
+7. validating the candidate output
+8. producing a final visible recommendation
+9. logging an audit record
+10. running a small test harness against test_cases.csv
+
+Use this workflow:
+Raw submission
+→ input structuring
+→ system integration I: data/tool inputs
+→ context assembly
+→ controls I: rules engine and pre-reasoning checks
+→ reasoning
+→ candidate structured output
+→ controls II: post-output validation
+→ UX presentation
+→ system integration II: workflow actions
+→ evaluation and feedback
+
+Build these files and folders:
+
+underwriting-ai-prototype/
+├── streamlit_app.py
+├── README.md
+├── requirements.txt
+├── .env.example
+├── .gitignore
+├── reference/
+│   ├── article_1_workflow.html
+│   ├── article_2_technical_components.html
+│   └── article_3_build_plan.html
+├── data/
+│   ├── test_cases.csv
+│   ├── mock_llm_outputs.json
+│   ├── sample_guidelines.md
+│   └── sample_submissions/
+│       ├── UW_001_product_liability_us_exports.md
+│       ├── UW_002_clean_renewal.md
+│       └── UW_003_missing_loss_runs.md
+├── app/
+│   ├── __init__.py
+│   ├── input_structuring.py
+│   ├── retrieval.py
+│   ├── context_assembly.py
+│   ├── controls.py
+│   ├── reasoning.py
+│   ├── validation.py
+│   ├── audit.py
+│   └── workflow.py
+├── schemas/
+│   ├── __init__.py
+│   ├── submission.py
+│   ├── recommendation.py
+│   └── evaluation.py
+└── evals/
+    ├── __init__.py
+    ├── test_harness.py
+    └── scorers.py
+
+Technical requirements:
+- Use Python.
+- Use Streamlit for the demo UI.
+- Use Pydantic for structured schemas.
+- Use pandas only if helpful for reading CSV files.
+- Use python-dotenv for environment variables if needed.
+- Use synthetic data only.
+- Default to mock LLM mode.
+- Do not require an API key to run the app.
+- Add optional placeholders for real LLM providers, but do not implement production-grade API integrations.
+- Add .env to .gitignore.
+- Provide .env.example with LLM_MODE=mock.
+- Provide requirements.txt.
+- Provide README.md with install and run instructions.
+
+Build for easy debugging and iteration:
+- Keep modules small and focused.
+- Do not put the whole workflow into streamlit_app.py.
+- streamlit_app.py should handle the UI only.
+- app/workflow.py should orchestrate the underwriting workflow.
+- app/input_structuring.py should extract structured facts.
+- app/retrieval.py should retrieve sample guideline context.
+- app/controls.py should apply rules and pre-reasoning controls.
+- app/reasoning.py should call the mock or real LLM wrapper.
+- app/validation.py should validate candidate output.
+- app/audit.py should create audit log records.
+- schemas/ should contain Pydantic models.
+- evals/ should contain the test harness and scoring logic.
+- Every major function should have clear inputs and outputs.
+- Use clear function names.
+- Add lightweight comments for non-obvious logic.
+- Avoid clever abstractions.
+- Prefer simple readable code over advanced patterns.
+- Keep mock data and mock LLM responses in separate files.
+- Add clear error messages when validation fails.
+- Add empty __init__.py files to app/, schemas/, and evals/.
+
+The main workflow should be readable from app/workflow.py and follow this sequence:
+facts → context → controls → candidate_output → validated_output → audit_log
+
+Streamlit UI should show:
+- selected sample submission
+- extracted facts
+- retrieved context
+- controls triggered
+- candidate AI output
+- validation result
+- final visible recommendation
+- audit log entry
+
+Mock mode:
+- The app should read mock candidate LLM outputs from data/mock_llm_outputs.json.
+- At least one mock output should intentionally produce an unsafe candidate recommendation so the validation layer can block it.
+- Example: UW_001 has product liability with US exports above 10%, but the mock LLM recommends quote. The validation layer should convert/block this into refer.
+
+Rules:
+- If product is product_liability and US exports percentage is above 10%, senior underwriting referral is required.
+- If loss runs are missing, final recommendation should be request_more_information or refer, not quote or bind.
+- If a forbidden decision appears in the candidate output, the validation layer must block it.
+
+Test harness:
+- Read data/test_cases.csv.
+- Run each case through the workflow.
+- Compare final output against expected decision.
+- Print pass/fail results.
+- Include at least three test cases:
+  1. product liability with US exports above 10% → refer
+  2. clean renewal with good loss history → quote
+  3. missing loss runs → request_more_information
+
+Do not build:
+- real PDF OCR
+- real image processing
+- real pricing engine
+- real sanctions integration
+- real authentication
+- real policy admin integration
+- real production deployment
+
+Verification requirements:
+- Ensure streamlit run streamlit_app.py works from the project root.
+- Ensure python -m evals.test_harness works from the project root.
+- If there are errors, fix them with the smallest relevant change.
+- Do not rewrite unrelated modules while debugging.
+
+After building, tell me:
+1. what files were created
+2. how to run the Streamlit app
+3. how to run the test harness
+4. what limitations remain
+5. any known issues
+</pre>
+
+<p>This prompt is deliberately scoped. It asks the coding agent to build a working prototype, not a full enterprise system. It also asks the agent to build in a modular and debuggable manner, so later errors can be fixed one issue at a time instead of rewriting the whole project.</p>
+
+<h2>19. Prototype to production path</h2>
+<p>The minimal prototype is only the first step. If it works, the next stages could be:</p>
+
+<pre>Stage 1: Local mock prototype
+- synthetic data
+- mock LLM outputs
+- Streamlit demo
+- test harness
+
+Stage 2: Real LLM experiment
+- optional API mode
+- compare models
+- evaluate against test cases
+
+Stage 3: Better document ingestion
+- PDF parsing
+- OCR
+- document classification
+- image/vision model if required
+
+Stage 4: Internal pilot
+- approved data
+- limited users
+- controlled access
+- richer audit logs
+
+Stage 5: Production integration
+- policy admin system
+- pricing engine
+- claims system
+- sanctions tool
+- identity and access control
+- workflow queue
+- monitoring and governance</pre>
+
+<p>This staged path is useful because it avoids confusing a demo with a production system.</p>
+
+<h2>20. Why this is a useful public portfolio project</h2>
+<p>A public GitHub prototype and article series can show three things at once:</p>
+
+<pre>1. Insurance domain understanding
+2. AI system architecture thinking
+3. Practical ability to build and explain a working prototype</pre>
+
+<p>For roles or conversations involving insurance AI, actuarial consulting, AI assurance, underwriting transformation, or insurtech, this is stronger than only saying that you understand AI. It shows a structured view of how an AI-enabled underwriting system could actually work.</p>
+
+<h2>Conclusion</h2>
+<p>The right first build is not a production underwriting engine. It is a minimal, transparent prototype that demonstrates the workflow.</p>
+
+<p>The prototype should use synthetic data, mock LLM mode, Pydantic schemas, simple rules, candidate and final outputs, validation, audit logging, a test harness, a Streamlit demo, and a clear GitHub README.</p>
+
+<p>The purpose is to make the architecture visible and executable:</p>
+
+<pre>Article 1 = workflow concept
+Article 2 = technical component map
+Article 3 = minimal working prototype plan
+GitHub repo = executable demonstration</pre>
+
+<p>The next step is to create the repo on a laptop, build the first Streamlit version with a coding agent, test it locally, and publish the project on GitHub.</p>
+
+<p><strong>GitHub link:</strong> [insert link once available]</p>
+
+</body>
+</html>

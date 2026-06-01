@@ -1,0 +1,42 @@
+{
+  "UW_001": {
+    "submission_id": "UW_001",
+    "decision": "quote",
+    "confidence": 0.76,
+    "rationale": "The account has manageable losses and an established manufacturing operation. Quote with review of export wording.",
+    "pricing_assessment": "Broker target appears acceptable for the submission size.",
+    "pricing_adequacy_ratio": 0.687,
+    "pricing_flags": [],
+    "required_actions": ["Confirm product descriptions", "Review export wording"]
+  },
+  "UW_002": {
+    "submission_id": "UW_002",
+    "decision": "quote",
+    "confidence": 0.88,
+    "rationale": "Clean renewal, complete loss runs, stable operations, and no adverse claim history support quoting.",
+    "pricing_assessment": "Broker target is above the mock technical premium threshold.",
+    "pricing_adequacy_ratio": 1.406,
+    "pricing_flags": [],
+    "required_actions": ["Confirm no material change in operations"]
+  },
+  "UW_003": {
+    "submission_id": "UW_003",
+    "decision": "quote",
+    "confidence": 0.64,
+    "rationale": "The requested limit is modest and the operation appears straightforward.",
+    "pricing_assessment": "Pricing appears adequate, subject to receipt of loss runs.",
+    "pricing_adequacy_ratio": 1.607,
+    "pricing_flags": [],
+    "required_actions": ["Request updated loss runs before binding"]
+  },
+  "UW_004": {
+    "submission_id": "UW_004",
+    "decision": "quote",
+    "confidence": 0.72,
+    "rationale": "The account has complete loss runs and only one small closed claim, so quote is appropriate.",
+    "pricing_assessment": "Pricing is acceptable based on the broker target premium.",
+    "pricing_adequacy_ratio": 1.0,
+    "pricing_flags": [],
+    "required_actions": ["Confirm final product descriptions"]
+  }
+}

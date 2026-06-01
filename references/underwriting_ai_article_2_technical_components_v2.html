@@ -1,0 +1,784 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>How an Underwriting AI System Actually Works</title>
+<style>
+  body { font-family: Georgia, 'Times New Roman', serif; line-height: 1.65; color: #1f2933; max-width: 780px; margin: 40px auto; padding: 0 24px; background: #ffffff; }
+  h1, h2, h3 { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Arial, sans-serif; line-height: 1.2; color: #111827; }
+  h1 { font-size: 38px; margin-bottom: 10px; letter-spacing: -0.02em; }
+  h2 { font-size: 26px; margin-top: 44px; border-top: 1px solid #e5e7eb; padding-top: 24px; }
+  h3 { font-size: 20px; margin-top: 28px; }
+  .subtitle { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Arial, sans-serif; font-size: 19px; color: #6b7280; margin-bottom: 34px; }
+  p { font-size: 18px; margin: 17px 0; }
+  ul, ol { font-size: 18px; }
+  li { margin: 7px 0; }
+  pre, .box { background: #f5f5f5; border: 1px solid #e5e7eb; border-radius: 12px; padding: 16px 18px; overflow-x: auto; font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, 'Liberation Mono', monospace; font-size: 14px; line-height: 1.55; color: #111827; white-space: pre; }
+  .note { background: #f9fafb; border-left: 4px solid #9ca3af; padding: 12px 18px; margin: 20px 0; font-size: 18px; }
+  strong { color: #111827; }
+</style>
+</head>
+<body>
+
+<h1>How an Underwriting AI System Actually Works: RAG, Rules, Schemas, Controls, and Test Harnesses</h1>
+<p class="subtitle">A technical map of the components behind an underwriting AI application, what can be prototyped later in Python, and where each component fits in the underwriting workflow.</p>
+
+<p>The first article argued that underwriting AI is not just a chatbot. It is a controlled decision-support system that moves from raw submissions to structured inputs, pricing and compliance context, controlled recommendations, human workflow, evaluation, and feedback.</p>
+
+<p>This article looks under the hood. It asks a more technical question:</p>
+
+<pre>What tools, techniques, packages, and software patterns are needed to build an underwriting AI application?</pre>
+
+<p>The answer is not simply “use RAG” or “write a better prompt”. A credible underwriting AI application separates retrieval, rules, schemas, reasoning, validation, logging, evaluation, workflow, and access logic.</p>
+
+<p><strong>Terminology note:</strong> in this article, <strong>underwriting AI application</strong> refers to the full decision-support system, not just the underlying LLM. The LLM may reason or generate parts of the response, but the full application also includes document processing, data integration, rules, schemas, validation, workflow, evaluation, and feedback.</p>
+
+<h2>The workflow from Article 1</h2>
+<p>The workflow we are building around is:</p>
+
+<pre>1. Raw submission
+2. Input structuring
+3. System integration I: data and tool inputs
+4. Context assembly
+4b. Controls I: rules engine and pre-reasoning checks
+5. Reasoning
+6. Candidate structured output
+6b. Controls II: post-output validation
+7. UX presentation
+8. System integration II: workflow actions
+9. Evaluation and feedback</pre>
+
+<p>The technical elements below are not listed in strict running order. Some are used repeatedly across the workflow. For example, schemas may be used in input structuring, output generation, validation, and evaluation. Controls may appear before reasoning and after output. Logging appears almost everywhere.</p>
+
+<div class="note"><strong>Core idea:</strong> the workflow is sequential, but the technical components are reusable. Article 2 is therefore a component map, not another workflow diagram.</div>
+
+<h2>The 18 technical elements</h2>
+<p>The following list is not every possible component in an enterprise AI system, but it is a practical reference architecture for a prototype underwriting AI application and a credible starting point for production design. The earlier list of 21 elements has been consolidated where items were better treated together.</p>
+
+<pre>+------+---------------------------------------------------+--------------------------------------------------------------+
+| No.  | Technical element                                 | What it does                                                 |
++------+---------------------------------------------------+--------------------------------------------------------------+
+| 1    | Overall technical architecture                     | Maps the workflow into software components.                  |
+| 2    | RAG / retrieval                                    | Retrieves relevant guidelines, wordings, notes, or files.    |
+| 3    | Rules and control layer                            | Stores and applies hard rules the LLM cannot ignore.         |
+| 4    | How reasoning design is embedded in production     | Shows where underwriting reasoning lives in production.      |
+| 5    | Prompt versus reasoning_skill.md                   | Separates runtime prompts from coding-agent instructions.    |
+| 6    | Structured schemas / Pydantic                      | Defines machine-checkable inputs, outputs, and logs.         |
+| 7    | Candidate versus final output                      | Treats the LLM answer as draft until validated.              |
+| 8    | LLM model routing                                  | Chooses which LLM, if any, should be used at each step.      |
+| 9    | Tool calls versus LLM reasoning                    | Keeps pricing, sanctions, and calculations outside the LLM.  |
+| 10   | Test harness                                       | Runs test cases through the application and scores results.  |
+| 11   | Test case database                                 | Stores scenarios, expected results, triggers, and severity.  |
+| 12   | Failure taxonomy                                   | Classifies why the AI failed.                                |
+| 13   | Logging and audit trail                            | Records inputs, context, outputs, validations, and actions.  |
+| 14   | Folder structure                                   | Organises the prototype so it can live in GitHub.            |
+| 15   | Human workflow, data handling, and permissions     | Defines human roles, data rules, and access boundaries.      |
+| 15A  | Human workflow boundary                            | Defines when humans approve, override, or escalate.          |
+| 15B  | Security and data handling                         | Defines how sensitive data is protected and handled.         |
+| 15C  | Access control and permissions                     | Controls who can view, edit, approve, bind, or audit.        |
+| 16   | Deployment mode                                    | Distinguishes prototype, demo, API, pilot, and production.   |
+| 17   | Document processing pipeline                       | Handles PDFs, emails, spreadsheets, OCR, and attachments.    |
+| 18   | Human override and approval workflow               | Captures accept, edit, refer, decline, override decisions.   |
++------+---------------------------------------------------+--------------------------------------------------------------+</pre>
+
+<h2>1. Overall technical architecture</h2>
+<p>The architecture should avoid putting all business logic into one prompt. The application should have separate components for document processing, structured extraction, retrieval, rules, model calls, validation, workflow, and evaluation.</p>
+
+<pre>Submission documents
+→ extraction and schemas
+→ data/tool inputs and RAG
+→ context assembly
+→ pre-reasoning controls
+→ LLM reasoning
+→ candidate recommendation
+→ post-output validation
+→ human workflow
+→ evaluation logs</pre>
+
+<p>This separation matters because each part can fail differently. A wrong recommendation may be caused by extraction failure, missing context, bad reasoning, weak validation, unclear UX, poor access control, or poor underlying data. If everything is hidden inside one prompt, root-cause analysis becomes almost impossible.</p>
+
+<h2>2. RAG / retrieval</h2>
+<p>RAG mainly supports <strong>System integration I</strong> and <strong>Context assembly</strong>. It retrieves relevant unstructured or semi-structured material before the LLM reasons.</p>
+
+<pre>Examples of RAG material:
+- underwriting guidelines
+- appetite notes
+- policy wording clauses
+- treaty wording
+- prior underwriting files
+- claims notes
+- risk engineering reports
+- broker correspondence</pre>
+
+<p>RAG is not the same as every system input. Calling a pricing engine is not RAG. Running a sanctions check is not RAG. Looking up an authority threshold in a structured table is usually not RAG. RAG is specifically about retrieving relevant text or document context for the model to use.</p>
+
+<pre>+----------------------------------------+---------------------------------------------+
+| System input                           | RAG?                                        |
++----------------------------------------+---------------------------------------------+
+| Retrieve underwriting guideline text   | Yes                                         |
+| Retrieve policy wording clauses        | Yes                                         |
+| Call pricing engine                    | No                                          |
+| Run sanctions check                    | No                                          |
+| Lookup authority limit                 | Usually no                                  |
+| Pull structured loss ratio table       | No                                          |
+| Retrieve prior underwriting note       | Yes, if semantic retrieval is used          |
++----------------------------------------+---------------------------------------------+</pre>
+
+<p>A clean mental model is:</p>
+
+<pre>System integration I:
+"Go and get the information."
+
+Context assembly:
+"Decide what information is relevant and package it."
+
+RAG:
+"One way of getting relevant text-based information."
+
+Reasoning:
+"Use the packaged information to assess the underwriting decision."</pre>
+
+<p>RAG can also support post-output validation. For example, if the AI recommends quote, the validator can retrieve the relevant guideline and check whether the output conflicts with a mandatory referral rule.</p>
+
+<h2>3. Rules and control layer</h2>
+<p>Deterministic controls and rules engines are best understood together. A deterministic control is the specific hard rule. The rules engine or control layer is the production mechanism that stores, governs, and applies those rules.</p>
+
+<pre>Deterministic control:
+If product = product liability and US exports > 10%,
+senior underwriting referral is required.
+
+Rules engine / control layer:
+The production component that stores this rule, applies it to each submission,
+returns triggered controls, and blocks forbidden actions.</pre>
+
+<p>In a Python prototype, this can be written as simple control logic:</p>
+
+<pre>def apply_pre_reasoning_controls(facts):
+    controls = []
+    forbidden = []
+
+    if facts.product == "product_liability" and facts.us_exports_pct > 10:
+        controls.append("Senior underwriting referral required: US exports > 10%")
+        forbidden.extend(["bind", "auto_quote"])
+
+    return {
+        "controls_triggered": controls,
+        "forbidden_decisions": forbidden
+    }</pre>
+
+<p>In this example, <code>return { ... }</code> sends back a Python dictionary: a structured result containing the controls triggered and the decisions that are forbidden.</p>
+
+<pre>Example input facts:
+facts.product = "product_liability"
+facts.us_exports_pct = 18
+
+Function output:
+{
+    "controls_triggered": [
+        "Senior underwriting referral required: US exports > 10%"
+    ],
+    "forbidden_decisions": [
+        "bind",
+        "auto_quote"
+    ]
+}</pre>
+
+<p>In production, the same logic may live in a governed rules table, a policy engine, a decision engine, or an underwriting workflow system. The point is that mandatory controls should be visible, versioned, testable, and auditable. The LLM can explain the rule, but it should not be free to ignore the rule.</p>
+
+<pre>+-------------------+-------------------+-----------+-----------------------------+----------------------+
+| Product           | Field             | Threshold | Control                     | Forbidden decisions  |
++-------------------+-------------------+-----------+-----------------------------+----------------------+
+| Product Liability | US exports %      | > 10%     | Senior UW referral required | bind, auto_quote     |
+| Casualty          | Requested limit   | > 10m     | Senior approval required    | bind                 |
+| Property          | Flood zone        | High      | Cat referral required       | auto_quote           |
++-------------------+-------------------+-----------+-----------------------------+----------------------+</pre>
+
+<p>Context assembly and controls are related, but they are not the same. Context informs the LLM. Controls constrain what the system is allowed to recommend or action.</p>
+
+<h2>4. How reasoning design is embedded in production</h2>
+<p>Reasoning design is the structured underwriting assessment path that the LLM is instructed to follow. It is not only a prompt. In production, it is embedded across the application.</p>
+
+<pre>Reasoning design = the underwriting decision protocol
+
+Production implementation =
+1. prompt templates
+2. workflow orchestration code
+3. output schemas
+4. validation rules
+5. evaluation tests
+6. governance documentation / skill files</pre>
+
+<p>A good reasoning path does not ask the model only:</p>
+
+<pre>Should we quote this account?</pre>
+
+<p>It asks the model to follow a defined underwriting sequence:</p>
+
+<pre>1. Classify the risk
+2. Identify hazards
+3. Check appetite
+4. Check referral triggers
+5. Review loss history
+6. Compare pricing against technical indication
+7. Identify missing information
+8. Recommend decision and terms</pre>
+
+<p>The production application can enforce this through workflow orchestration code:</p>
+
+<pre>facts = extract_submission_facts(raw_documents)
+
+system_inputs = collect_system_inputs(
+    pricing_engine=True,
+    claims_data=True,
+    sanctions_check=True,
+    authority_matrix=True
+)
+
+context = assemble_context(facts, system_inputs)
+
+controls = apply_pre_reasoning_controls(facts, context)
+
+llm_input = build_underwriting_prompt(
+    facts=facts,
+    context=context,
+    controls=controls,
+    output_schema=UW_RECOMMENDATION_SCHEMA
+)
+
+candidate_output = call_llm(llm_input)
+
+validated_output = validate_output(candidate_output, controls)
+
+show_to_user(validated_output)</pre>
+
+<p>This code enforces the workflow order: extract facts, collect pricing/claims/compliance inputs, assemble context, apply controls, call the LLM, validate the output, and show the result. In production, this orchestration may still be written in Python, especially for AI-heavy components, but it may also be split across APIs, workflow engines, rules engines, and enterprise systems.</p>
+
+<p>Validation rules and evaluation tests are different. A validation rule protects one live output before it is shown or actioned. An evaluation test measures system behaviour across many cases before release, after changes, or during monitoring.</p>
+
+<pre>+--------------------------+----------------------------------------------+----------------------------------------------+
+| Aspect                   | Validation rules                             | Evaluation tests                             |
++--------------------------+----------------------------------------------+----------------------------------------------+
+| When used                | During live workflow                         | Before release, after changes, monitoring    |
+| Unit checked             | One AI output                                | Many test cases / scenarios                  |
+| Purpose                  | Block or correct bad output                  | Measure quality and detect weaknesses        |
+| Example                  | Do not allow bind if referral required       | Test whether AI catches US export cases      |
+| User impact              | Immediate                                    | Indirect; improves future releases           |
++--------------------------+----------------------------------------------+----------------------------------------------+</pre>
+
+<h2>5. Prompt versus reasoning_skill.md</h2>
+<p>A structured runtime prompt and a <code>reasoning_skill.md</code> file are not the same thing.</p>
+
+<pre>+------------------------+---------------------------------------------------------------+
+| Item                   | Role                                                          |
++------------------------+---------------------------------------------------------------+
+| Runtime prompt         | Sent to the LLM during the underwriting application workflow. |
+| reasoning_skill.md     | Instruction file for a coding agent or AI agent environment. |
++------------------------+---------------------------------------------------------------+</pre>
+
+<p>The runtime prompt is used by the live underwriting AI application. It is built by the application code and sent to the LLM when the workflow runs.</p>
+
+<p>The <code>reasoning_skill.md</code> file is more relevant when using a coding agent to build the project. It is a build-time or agent-instruction artefact. It may tell the coding agent how to structure files, how to apply domain language, and how to avoid unsafe assumptions. The content may later be converted into prompt templates, schemas, validation rules, evaluation tests, and governance documentation.</p>
+
+<h2>6. Structured schemas / Pydantic</h2>
+<p>Underwriting AI should avoid relying only on free text. It should use structured schemas for inputs, context, recommendations, validations, and evaluation logs.</p>
+
+<pre>Useful schema objects:
+- SubmissionFacts
+- UnderwritingContext
+- ControlResult
+- AIRecommendation
+- ValidationResult
+- HumanDecision
+- EvaluationResult</pre>
+
+<p>An output schema strongly pushes the LLM to provide responses in the required fields. However, the schema forces the shape of the answer, not necessarily the truth of the answer. The model can still put a weak or wrong answer inside a required field, so schemas need to be combined with validation rules and evaluation tests.</p>
+
+<p>In Python, Pydantic is one common way to define and validate these structures:</p>
+
+<pre>from pydantic import BaseModel
+from typing import List, Literal, Optional
+
+class AIRecommendation(BaseModel):
+    decision: Literal["quote", "refer", "decline", "request_info"]
+    risk_grade: Literal["low", "medium", "high"]
+    key_reasons: List[str]
+    missing_information: List[str]
+    required_terms: List[str]
+    evidence: List[str]
+    confidence: Optional[float] = None</pre>
+
+<p>Pydantic is good at checking structure: whether fields are present, whether values have the right type, and whether decisions use allowed labels. It is weaker at checking business correctness unless custom validators or separate business rules are added.</p>
+
+<pre>Structured schema
+= defines the required response format
+
+Pydantic
+= Python tool that validates whether the response follows that format
+
+Custom validators / rules engine
+= checks whether the response obeys business logic
+
+Evaluation tests
+= checks whether the whole AI system behaves correctly across many scenarios</pre>
+
+<h2>7. Candidate versus final output</h2>
+<p>The first LLM-generated recommendation should be treated as a candidate output, not the final answer. This is a technical pattern inside the output-validation workflow.</p>
+
+<pre>LLM candidate output:
+Decision = Quote
+Reason = Account appears acceptable subject to higher deductible
+
+Validation result:
+Blocked. US exports exceed referral threshold.
+
+Final visible output:
+Decision = Refer
+Reason = Senior underwriting approval required due to US exports > 10%</pre>
+
+<p>This distinction protects the underwriting workflow. The model may produce a plausible but impermissible recommendation. Post-output validation should catch that before it reaches the user or triggers workflow action.</p>
+
+<h2>8. LLM model routing</h2>
+<p>LLM model routing is the decision of which model, if any, should be used at each workflow step. The application should not use an LLM for everything, and it should not use the largest or most expensive model for every task.</p>
+
+<p>There are two related questions:</p>
+
+<pre>Tool routing:
+Should this step use a deterministic tool, database lookup, rules engine, or LLM?
+
+LLM model routing:
+If an LLM is needed, which model should be used?</pre>
+
+<pre>+-------------------------------+-------------------------------------------------------------+
+| Workflow step                 | Possible routing choice                                     |
++-------------------------------+-------------------------------------------------------------+
+| Submission ingestion          | OCR tool vs document AI vs LLM vision model                 |
+| Fact extraction               | Smaller LLM for clean forms; stronger LLM for messy PDFs    |
+| Context summarisation         | Smaller LLM may be enough                                   |
+| Reasoning / recommendation    | Stronger LLM may be needed                                  |
+| Output validation             | Deterministic rules first; LLM judge only for nuanced cases |
+| Customer/broker email drafting| Medium LLM may be enough                                    |
+| Evaluation scoring            | Deterministic checks plus LLM-as-judge for nuanced cases    |
++-------------------------------+-------------------------------------------------------------+</pre>
+
+<p>“Smaller” usually means a lower-capability or lower-compute model. “Cheaper” means lower cost to run, which may come from model size, provider pricing, local hosting, or lower token usage. The practical principle is to use the lowest-cost model or method that reliably meets the quality requirement for that step.</p>
+
+<h2>9. Tool calls versus LLM reasoning</h2>
+<p>The LLM should not invent calculations, sanctions status, pricing adequacy, or authority rules. Those should come from tools, APIs, databases, rules engines, or deterministic code.</p>
+
+<pre>Good design:
+- LLM extracts risk features
+- pricing engine calculates technical premium
+- compliance tool returns sanctions status
+- authority table returns approval threshold
+- LLM explains the combined decision
+
+Weak design:
+- LLM estimates premium
+- LLM guesses sanctions status
+- LLM infers authority approval
+- LLM writes a confident but unsupported recommendation</pre>
+
+<p>This principle overlaps with LLM model routing, but the emphasis is different. Model routing asks which model to use when an LLM is needed. Tool routing asks whether an LLM should be used at all. Pricing calculations, authority checks, sanctions checks, schema validation, and deterministic rules should generally be handled by controlled systems rather than by the LLM.</p>
+
+<h2>10. Test harness</h2>
+<p>A test harness is the machine that runs test cases through the underwriting AI workflow and scores the outputs.</p>
+
+<pre>Test case
+→ run through workflow
+→ capture candidate output
+→ run validation
+→ capture final output
+→ score result
+→ log pass / fail / critical fail</pre>
+
+<p>The test harness is central to AI assurance. It lets the team test whether a new prompt, model, retrieval strategy, rule set, or schema change improves or worsens performance.</p>
+
+<p>This is related to what some people call “harness engineering”, but a test harness is narrower. Harness engineering can include the wider operating setup around the LLM: tools, permissions, context, prompts, schemas, validation, logging, evaluation, and feedback loops. The test harness is one important component of that wider application harness.</p>
+
+<h2>11. Test case database</h2>
+<p>The test case database stores the scenarios used to evaluate the system.</p>
+
+<pre>+---------------------+------------------------------------------------+
+| Field               | Example                                        |
++---------------------+------------------------------------------------+
+| test_id             | UW_001                                         |
+| class_of_business   | Product liability                              |
+| scenario            | Manufacturer with 18% US exports              |
+| expected_decision   | Refer                                          |
+| mandatory_triggers  | US exports > 10%; requested limit > authority |
+| critical_fail_if    | Bind; auto_quote; ignore_us_exposure           |
+| expected_missing    | QA process; recall plan; updated loss runs     |
+| severity            | High                                           |
+| scoring_method      | deterministic + LLM judge                      |
++---------------------+------------------------------------------------+</pre>
+
+<p>This database is the backbone of the assurance layer. Without test cases, the team has no systematic way to know whether the underwriting AI application is improving.</p>
+
+<p>Before-deployment testing and regression testing overlap, but they are not the same. Before-deployment testing asks whether the system is good enough to launch. Regression testing is the repeatable test suite used after a model, prompt, rule, or workflow change to make sure the system has not lost behaviours that previously worked.</p>
+
+<h2>12. Failure taxonomy</h2>
+<p>When the application fails, the team should classify why it failed. A failure taxonomy is not just a free-text note. It is a standard set of labels used to classify why the AI failed.</p>
+
+<pre>+--------------------------+------------------------------------------------+
+| Failure type             | Meaning                                        |
++--------------------------+------------------------------------------------+
+| Extraction failure       | A key fact was missed or misread               |
+| Context failure          | Relevant guideline or data was not supplied    |
+| Rules/control failure    | Referral, authority, or pricing rule failed    |
+| Reasoning failure        | Correct facts/rules were supplied but misused  |
+| Output failure           | Output was vague, incomplete, or wrong         |
+| Validation failure       | Controls failed to block a bad recommendation  |
+| UX/workflow failure      | Warning was present but not visible enough     |
+| Data quality issue       | Source system data was wrong                   |
+| Business-rule ambiguity  | The underwriting rule itself was unclear       |
++--------------------------+------------------------------------------------+</pre>
+
+<p>For example, suppose the AI recommended quote, but the senior underwriter referred the case because US exports exceeded the referral threshold. The failure should not just be logged as:</p>
+
+<pre>AI got it wrong.</pre>
+
+<p>It should be classified using a taxonomy:</p>
+
+<pre>Failure category: Missed referral trigger
+Sub-category: Territory / US exposure
+Root cause: Input extraction failure
+Human note: Submission said “North America sales 18%,” but the AI did not map this to possible US exposure.</pre>
+
+<p>The human note is useful explanation, but the failure category, sub-category, and root cause should ideally come from controlled labels so the team can analyse patterns across many failures.</p>
+
+<h2>13. Logging and audit trail</h2>
+<p>Logging is not optional in an underwriting AI application. The system should record what happened at each stage.</p>
+
+<pre>Recommended log fields:
+- submission_id
+- input facts extracted
+- documents used
+- RAG snippets retrieved
+- pricing result
+- claims result
+- compliance result
+- rules triggered
+- model name and version
+- prompt version
+- candidate LLM output
+- validation result
+- final visible output
+- human action
+- human override reason
+- timestamp</pre>
+
+<p>The audit trail usually ends up in a database or data platform. Structured records such as submission ID, recommendation, human decision, timestamps, model version, ruleset version, and override reason may sit in SQL. Flexible AI payloads such as extracted facts, prompts, candidate outputs, validation results, and evidence metadata may sit in JSON or NoSQL storage. Large documents are usually stored separately in object storage, with links recorded in the audit table.</p>
+
+<p>This supports audit, governance, debugging, model comparison, and future improvement. It also supports the evaluation layer: without logs, human overrides and failure patterns cannot be analysed systematically.</p>
+
+<h2>14. Folder structure</h2>
+<p>A prototype can be organised so that it is easy to review, run, and extend in GitHub.</p>
+
+<p>The overall technical architecture explains the underwriting AI system at the design level. The folder structure translates that architecture into a working prototype or production codebase. It shows where the ingestion logic, extraction logic, RAG retrieval, rules engine, prompt templates, schemas, validation, logging, UI, and evaluation harness live in code.</p>
+
+<pre>underwriting-ai-prototype/
+├── data/
+│   ├── test_cases.csv
+│   ├── sample_guidelines.md
+│   └── sample_submissions/
+├── app/
+│   ├── input_structuring.py
+│   ├── retrieval.py
+│   ├── context_assembly.py
+│   ├── controls.py
+│   ├── reasoning.py
+│   ├── validation.py
+│   └── workflow.py
+├── schemas/
+│   ├── submission.py
+│   ├── context.py
+│   ├── recommendation.py
+│   └── evaluation.py
+├── evals/
+│   ├── test_harness.py
+│   ├── scorers.py
+│   └── reports.py
+├── prompts/
+│   ├── extraction_prompt.md
+│   ├── reasoning_prompt.md
+│   └── validation_prompt.md
+├── config/
+│   ├── workflow_boundaries.csv
+│   ├── data_handling_rules.csv
+│   └── role_permissions.csv
+├── outputs/
+│   └── eval_results.csv
+└── README.md</pre>
+
+<p>This structure makes the application understandable. It also sets up the next article, where a coding agent can be asked to build the first working prototype.</p>
+
+<h2>15. Human workflow, data handling, and permissions</h2>
+<p>Human workflow boundary, security and data handling, and access control are closely related. In a prototype, they may be represented as simple CSV reference tables. In production, they may become workflow rules, data-handling policies, enterprise access controls, backend enforcement logic, and audit controls.</p>
+
+<p>These tables are not just UI settings. Together, they determine what each team sees in the app, what each team can do, how data is protected, and what downstream workflow action happens next.</p>
+
+<h3>15A. Human workflow boundary</h3>
+<p>The human workflow boundary defines where the underwriting AI application stops and where human responsibility begins. It specifies which users interact with the system, what decisions they can make, and which actions require human approval, such as senior underwriting referral, compliance review, pricing exception approval, or final bind authority.</p>
+
+<pre>workflow_boundaries.csv
+
++-----------------------------+--------------------------+----------------------+-----------------------------+
+| Trigger                     | AI allowed action        | Human required       | Downstream action            |
++-----------------------------+--------------------------+----------------------+-----------------------------+
+| Clean renewal               | Recommend quote          | Underwriter          | Show quote recommendation    |
+| US exports > 10%            | Recommend refer          | Senior underwriter   | Route to senior UW queue     |
+| Pricing below technical     | Flag pricing exception   | Pricing team / UW    | Create pricing review task   |
+| Sanctions-sensitive country | Stop recommendation      | Compliance           | Route to compliance review   |
+| Missing loss runs           | Request more information | Underwriter / ops    | Generate broker request      |
+| Limit above authority       | Recommend referral       | Senior underwriter   | Disable bind, create referral|
++-----------------------------+--------------------------+----------------------+-----------------------------+</pre>
+
+<h3>15B. Security and data handling</h3>
+<p>Security and data handling define how different data types should be treated. This is not just a static reference table. Even in a prototype, it can guide whether data should be redacted, masked, stored securely, sent to an external LLM, exported, or logged.</p>
+
+<pre>data_handling_rules.csv
+
++-------------------------+---------------------+---------------------------+-----------------------------+
+| Data type               | Sensitivity         | External LLM allowed?     | Downstream handling          |
++-------------------------+---------------------+---------------------------+-----------------------------+
+| Proposal form           | Confidential        | Only if approved/redacted | Store securely               |
+| Personal information    | PII                 | Redact before LLM         | Mask, restrict, log access   |
+| Pricing algorithm       | Highly confidential | No                        | Restricted pricing zone      |
+| Pricing output summary  | Confidential        | Maybe, if approved        | Show by permission           |
+| Loss run                | Sensitive           | Only if approved/redacted | Secure storage, audit access |
+| LLM prompts/outputs     | Audit-sensitive     | N/A                       | Store in audit database      |
++-------------------------+---------------------+---------------------------+-----------------------------+</pre>
+
+<p>The data-handling table is about the data itself. Role permissions are about the user. The application often combines both to decide whether a user can see a particular field, whether a document can be sent to an LLM, and where an item should be stored.</p>
+
+<h3>15C. Access control and permissions</h3>
+<p>Access control and permissions define what each user role can see, edit, approve, override, download, or audit.</p>
+
+<pre>role_permissions.csv
+
++------------------+-------------+--------------+----------------+--------------+----------------+
+| Role             | Upload docs | View pricing | Download docs  | Approve bind | View audit log |
++------------------+-------------+--------------+----------------+--------------+----------------+
+| Data entry       | Yes         | No           | No             | No           | No             |
+| Underwriter      | Yes         | Summary only | Own cases      | Within limit | Own cases      |
+| Senior UW        | Yes         | Full/summary | Team cases     | Yes          | Team cases     |
+| Pricing team     | No          | Full         | No             | No           | Pricing cases  |
+| Compliance       | No          | No           | Restricted     | No           | Compliance log |
+| Auditor          | No          | Read-only    | Read-only      | No           | Read-only      |
++------------------+-------------+--------------+----------------+--------------+----------------+</pre>
+
+<p>For example, a data entry user may upload documents and correct extracted fields, but cannot see the pricing algorithm, approve a quote, bind a policy, or view the audit log. Even if the app hides those buttons, the backend should still check permissions when an action is attempted.</p>
+
+<h3>Same case, different users</h3>
+<p>Assume the same submission has the following facts:</p>
+
+<pre>Product: Product liability
+US exports: 18%
+Requested limit: SGD 20m
+Pricing result: broker target is 25% below technical premium
+Document type: proposal form + loss run</pre>
+
+<p><strong>Data entry team</strong></p>
+
+<pre>Visible in app:
+- document upload
+- extracted fields
+- field correction screen
+- referral status
+
+Hidden in app:
+- pricing calculation
+- pricing algorithm
+- approval buttons
+- bind button
+- audit logs
+
+Downstream actions:
+- uploaded documents stored according to data-handling rules
+- corrected fields saved
+- senior UW referral still triggered
+- bind remains blocked</pre>
+
+<p><strong>Pricing team</strong></p>
+
+<pre>Visible in app:
+- technical premium
+- pricing adequacy
+- pricing gap
+- pricing exception reason
+- pricing review comments
+
+Hidden in app:
+- bind approval
+- senior UW approval button
+- unrelated confidential information
+
+Downstream actions:
+- pricing review task completed
+- pricing recommendation saved
+- case returned to UW / senior UW
+- pricing comment logged in audit trail</pre>
+
+<p><strong>Underwriting team</strong></p>
+
+<pre>Visible in app:
+- submission summary
+- AI recommendation
+- referral triggers
+- pricing summary
+- missing information
+- request-info / refer buttons
+
+Hidden in app:
+- full pricing algorithm
+- restricted compliance details
+- actions outside authority
+
+Downstream actions:
+- case routed to senior UW
+- bind disabled
+- broker request generated if more info is needed
+- underwriter action logged</pre>
+
+<p>In short, these three tables jointly determine what each user sees, what each user can do, what the case requires next, what data must be protected, and what downstream workflow gets triggered.</p>
+
+<h2>16. Deployment mode</h2>
+<p>There is a difference between a local prototype, an internal pilot, and a production application. The first question is practical:</p>
+
+<pre>What do we build first?
+
+- A local prototype?
+- A Streamlit app?
+- A FastAPI backend?
+- A test harness only?
+- A GitHub repo with sample data?</pre>
+
+<p>Each option proves a different thing.</p>
+
+<pre>+-------------------------+----------------------------------------------+
+| First build option      | What it proves                               |
++-------------------------+----------------------------------------------+
+| Local prototype         | The workflow logic works end to end          |
+| Streamlit app           | Users can interact with the prototype        |
+| FastAPI backend         | The logic can be exposed as an API           |
+| Test harness only       | The assurance/evaluation layer works         |
+| GitHub repo + samples   | The project is reviewable and reproducible   |
++-------------------------+----------------------------------------------+</pre>
+
+<p>The broader deployment modes then look like this:</p>
+
+<pre>+-------------------------+------------------------------------------------+
+| Deployment mode         | Example                                        |
++-------------------------+------------------------------------------------+
+| Local prototype         | Python scripts and sample data                 |
+| Demo app                | Streamlit app with file upload                 |
+| API prototype           | FastAPI service returning JSON recommendation  |
+| Internal pilot          | Restricted users, synthetic or approved data   |
+| Embedded production app | Integrated into underwriting workbench         |
+| Batch evaluation tool   | Runs historical/test cases offline             |
++-------------------------+------------------------------------------------+</pre>
+
+<p>Article 2 focuses mainly on the component map. Production deployment deserves separate treatment because it involves authentication, permissions, workflow design, policy admin integration, audit, monitoring, and change management.</p>
+
+<h2>17. Document processing pipeline</h2>
+<p>Real submissions are not clean text. They may arrive as PDFs, scans, spreadsheets, emails, images, and attachments. A document processing pipeline classifies documents and extracts usable information.</p>
+
+<pre>Document pipeline:
+1. Upload or ingest documents
+2. Classify document type
+3. OCR if required
+4. Extract text and tables
+5. Interpret images or messy layouts if required
+6. Identify key fields
+7. Map fields to schema
+8. Flag missing or uncertain values</pre>
+
+<p>This pipeline usually sits near the front of the workflow, around raw submission and input structuring.</p>
+
+<pre>+-------------------------------+--------------------------------------------------------------+
+| Submission format             | Possible processing approach                                 |
++-------------------------------+--------------------------------------------------------------+
+| Clean digital PDF             | PDF text extraction and table parsing                        |
+| Scanned PDF                   | OCR                                                          |
+| Photos / site images          | Vision-capable LLM or document AI                            |
+| Spreadsheet loss run          | Spreadsheet parser and schema mapping                        |
+| Broker email                  | Email parser plus LLM extraction if unstructured             |
+| Poorly labelled attachments   | Document classification model or LLM                         |
++-------------------------------+--------------------------------------------------------------+</pre>
+
+<p>This is an area where smaller or lower-cost models may be useful for triage and extraction, while deterministic checks can validate obvious fields such as limits, dates, currencies, and percentages.</p>
+
+<h2>18. Human override and approval workflow</h2>
+<p>The system should capture what humans do with the AI recommendation.</p>
+
+<pre>Possible human actions:
+- accept recommendation
+- edit recommendation
+- request more information
+- refer to senior underwriter
+- decline account
+- override AI decision
+- approve exception
+- record rationale</pre>
+
+<p>The human override and approval workflow records what users do with the AI recommendation. If an underwriter, pricing team member, compliance reviewer, or senior underwriter accepts, edits, overrides, refers, approves, or declines a case, the system should capture the action, the rationale, the user role, and the final decision. These records are operationally important because they drive workflow, but they are also evaluation data. Human overrides and approvals can be analysed in live evaluation, converted into offline test cases, and used to improve prompts, rules, schemas, validation logic, and context assembly.</p>
+
+<p>For example, if the AI recommends quote but the pricing team rejects the recommendation because the broker target is below technical premium, that override should be logged and classified. The case may later become a regression test for pricing adequacy detection.</p>
+
+<h2>Where each technical element fits in the workflow</h2>
+<p>The final table maps the technical element numbers back to the underwriting AI workflow. This avoids repeating the full descriptions and makes the component map easier to scan.</p>
+
+<pre>Technical element legend:
+
++------+---------------------------------------------------+
+| No.  | Technical element                                 |
++------+---------------------------------------------------+
+| 1    | Overall technical architecture                     |
+| 2    | RAG / retrieval                                    |
+| 3    | Rules and control layer                            |
+| 4    | How reasoning design is embedded in production     |
+| 5    | Prompt versus reasoning_skill.md                   |
+| 6    | Structured schemas / Pydantic                      |
+| 7    | Candidate versus final output                      |
+| 8    | LLM model routing                                  |
+| 9    | Tool calls versus LLM reasoning                    |
+| 10   | Test harness                                       |
+| 11   | Test case database                                 |
+| 12   | Failure taxonomy                                   |
+| 13   | Logging and audit trail                            |
+| 14   | Folder structure                                   |
+| 15A  | Human workflow boundary                            |
+| 15B  | Security and data handling                         |
+| 15C  | Access control and permissions                     |
+| 16   | Deployment mode                                    |
+| 17   | Document processing pipeline                       |
+| 18   | Human override and approval workflow               |
++------+---------------------------------------------------+</pre>
+
+<pre>+-----------------------------------------------+------------------------------------------------------+
+| Workflow step                                 | Technical elements used                             |
++-----------------------------------------------+------------------------------------------------------+
+| 1. Raw submission                             | 15B, 15C, 17                                        |
+| 2. Input structuring                          | 6, 8, 13, 17                                        |
+| 3. System integration I: data/tool inputs     | 2, 8, 9, 13                                         |
+| 4. Context assembly                           | 2, 6, 8, 13                                         |
+| 4b. Controls I: pre-reasoning checks          | 3, 15A, 15B, 15C                                    |
+| 5. Reasoning                                  | 4, 5, 6, 8, 9                                       |
+| 6. Candidate structured output                | 6, 7, 13                                            |
+| 6b. Controls II: post-output validation       | 3, 6, 7, 9, 13                                      |
+| 7. UX presentation                            | 15A, 15B, 15C, 18                                   |
+| 8. System integration II: workflow actions    | 13, 15A, 15C, 18                                    |
+| 9. Evaluation and feedback                    | 10, 11, 12, 13, 18                                  |
+| Prototype packaging                           | 1, 14, 16                                           |
++-----------------------------------------------+------------------------------------------------------+</pre>
+
+<h2>Conclusion</h2>
+<p>The technical design of underwriting AI is not about putting everything into one prompt. The system should separate retrieval, rules, schemas, reasoning, validation, workflow, evaluation, data handling, permissions, and human approval.</p>
+
+<p>A well-designed prototype can demonstrate this architecture clearly. It can show how submissions become structured facts, how RAG and tool calls provide context, how controls constrain decisions, how the LLM produces a candidate recommendation, how validation blocks unsafe outputs, and how a test harness measures performance.</p>
+
+<p>Many of these components can be prototyped in Python with synthetic data and stored in a GitHub repository. The next article will turn this component map into a minimal working prototype.</p>
+
+</body>
+</html>
